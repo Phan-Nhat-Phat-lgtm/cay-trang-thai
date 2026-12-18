@@ -4,332 +4,581 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cây trạng thái lập lịch CPU</title>
-<meta name="claude:search" content="Công cụ mô phỏng trực quan các thuật toán lập lịch CPU (FCFS, SJF, Priority, Round Robin) bằng cây trạng thái tỏa nhánh. Người học xem hàng đợi sẵn sàng, bấm chọn tiến trình mình dự đoán sẽ được cấp CPU, rồi công cụ mới tiết lộ đáp án, vẽ tiếp cây, cập nhật biểu đồ Gantt và bảng thời gian chờ. Giống một trình mô phỏng định thời CPU hay CPU scheduling simulator dùng trong dạy học Hệ điều hành.">
+<meta name="claude:search" content="Công cụ mô phỏng trực quan sáu thuật toán lập lịch CPU (FCFS, SJF, SRTF, Priority có và không trưng dụng, Round Robin) bằng cây trạng thái tỏa nhánh. Người học xem hàng đợi sẵn sàng, bấm chọn tiến trình mình dự đoán sẽ được cấp CPU rồi mới xem đáp án; có chế độ trình chiếu tự động, lùi lại, biểu đồ Gantt, bảng chỉ số và so sánh thuật toán. Giống một CPU scheduling simulator dùng trong dạy học Hệ điều hành.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1626);--ink:light-dark(#14213a,#e8eef8);--mute:light-dark(#5b6678,#9fb0c8);--line:light-dark(#d7dde7,#2a3a55);--panel:light-dark(#f1f5fb,#14223a);--blue:light-dark(#2b5797,#6f9ee0);--blueInk:#fff;--acc:light-dark(#e8742a,#ffa463);--ok:light-dark(#2e7d32,#6cc070);--bad:light-dark(#c62828,#ff7b7b);--wait:light-dark(#f2f2f2,#1d2b44)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1322);--soft:light-dark(#f3f6fb,#111c30);--ink:light-dark(#12203a,#e9eef7);--mute:light-dark(#5a6579,#9cadc6);--line:light-dark(#dbe2ec,#243450);--blue:light-dark(#2b5797,#7aa7e8);--deep:#1d3f73;--acc:light-dark(#e8742a,#ffa463);--ok:light-dark(#2e7d32,#71c476);--bad:light-dark(#c62828,#ff8080);--wait:light-dark(#f4f6f9,#17243b);--node:light-dark(#2b5797,#3567b0)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;font-size:16px;color:inherit}
-button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-button:disabled{opacity:.45;cursor:default}
-button.pri{background:var(--blue);color:var(--blueInk);border-color:var(--blue);font-weight:600}
+button{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500}
+button:hover:not(:disabled){border-color:var(--blue)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+kbd{font:600 12px/1 "Be Vietnam Pro",sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:2px 5px;background:var(--bg);color:var(--mute)}
 .scroll{overflow-x:auto}
+@keyframes grow{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{transform:scale(.6)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
 <style>
-header{background:var(--blue);color:#fff;padding:20px max(4vw,16px) 18px}
-header h1{margin:0;font-size:clamp(26px,4vw,40px);line-height:1.05;font-weight:700}
-header p{margin:8px 0 0;max-width:70ch;opacity:.92}
+header{background:var(--deep);color:#fff;padding:18px max(3vw,16px)}
+.hwrap{max-width:1440px;margin:0 auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header h1{margin:0;font-size:clamp(26px,3.4vw,38px);line-height:1.05;font-weight:800;letter-spacing:-.01em}
+header p{margin:6px 0 0;max-width:62ch;color:#cfdcf1;font-size:15px}
+.seg{display:inline-flex;background:rgba(255,255,255,.12);border-radius:12px;padding:4px;gap:4px}
+.seg button{border:0;background:transparent;color:#dfe8f6;min-height:40px}
+.seg button[aria-pressed=true]{background:#fff;color:var(--deep);font-weight:700}
 </style>
 <header>
-  <h1>Cây trạng thái lập lịch CPU</h1>
-  <p>Tại mỗi thời điểm ra quyết định, cây tỏa một nhánh cho mỗi tiến trình trong Ready Queue. Hãy bấm chọn tiến trình bạn nghĩ sẽ được cấp CPU, rồi xem đáp án.</p>
+  <div class="hwrap">
+    <div>
+      <h1>Cây trạng thái lập lịch CPU</h1>
+      <p>Mỗi lần CPU rảnh, cây tỏa một nhánh cho từng tiến trình đang chờ. Hãy chọn nhánh bạn tin là đúng trước khi xem đáp án.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Chế độ">
+      <button id="mLearn" aria-pressed="true">Luyện tập</button>
+      <button id="mShow" aria-pressed="false">Trình chiếu</button>
+    </div>
+  </div>
 </header>
 
 <style>
-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:20px;padding:20px max(4vw,16px);max-width:1400px;margin:0 auto}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
-.card{background:var(--panel);border-radius:12px;padding:16px}
-h2{font-size:18px;margin:0 0 10px}
-#treeBox{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:70vh;min-height:320px}
+.bar{border-bottom:1px solid var(--line);background:var(--soft)}
+.bwrap{max-width:1440px;margin:0 auto;padding:12px max(3vw,16px);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end}
+.f{display:flex;flex-direction:column;gap:3px}
+.f label{font-size:13px;font-weight:600;color:var(--mute)}
+.f select,.f input{min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.sp{flex:1}
+</style>
+<div class="bar"><div class="bwrap">
+  <div class="f"><label for="alg">Thuật toán</label>
+    <select id="alg">
+      <option value="FCFS">FCFS</option>
+      <option value="SJF">SJF (không trưng dụng)</option>
+      <option value="SRTF">SRTF (SJF có trưng dụng)</option>
+      <option value="PR">Priority (không trưng dụng)</option>
+      <option value="PRP">Priority (có trưng dụng)</option>
+      <option value="RR">Round Robin</option>
+    </select></div>
+  <div class="f" id="qWrap"><label for="quant">Quantum</label><input id="quant" type="number" min="1" value="2" style="width:84px"></div>
+  <div class="f"><label for="preset">Bài toán mẫu</label>
+    <select id="preset">
+      <option value="">Chọn…</option>
+      <option value="rr">Round Robin, q = 2 (bài báo)</option>
+      <option value="sjf">SJF (bài báo)</option>
+      <option value="srtf">SRTF có trưng dụng</option>
+      <option value="pr">Priority không trưng dụng</option>
+      <option value="prp">Priority có trưng dụng</option>
+      <option value="fcfs">FCFS có CPU rảnh</option>
+    </select></div>
+  <button id="rand">Bài ngẫu nhiên</button>
+  <button id="edit">Sửa dữ liệu</button>
+  <span class="sp"></span>
+  <button id="restart">Làm lại</button>
+</div></div>
+
+<style>
+main{max-width:1440px;margin:0 auto;padding:16px max(3vw,16px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:18px}
+@media(max-width:960px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+#treeBox{overflow:auto;height:min(64vh,620px);min-height:340px;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
+#tree{display:block}
 #tree text{font-family:"Be Vietnam Pro",system-ui,sans-serif}
-.cand{cursor:pointer}
-.cand:hover rect,.cand:focus rect{stroke:var(--acc);stroke-width:3}
-#q{font-weight:600;font-size:18px;margin:0 0 8px}
-#chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-#chips button{background:var(--bg);border:2px solid var(--blue);font-weight:600}
-#chips button:hover{border-color:var(--acc)}
-#fb{margin:10px 0 0;padding:10px 12px;border-radius:8px;display:none}
-#fb.ok{display:block;background:color-mix(in srgb,var(--ok) 15%,transparent);border-left:4px solid var(--ok)}
-#fb.bad{display:block;background:color-mix(in srgb,var(--bad) 15%,transparent);border-left:4px solid var(--bad)}
-#fb.info{display:block;background:color-mix(in srgb,var(--blue) 12%,transparent);border-left:4px solid var(--blue)}
-.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-#score{color:var(--mute);font-size:14px;margin-top:10px}
+#tree .new{animation:grow .35s ease-out both}
+#tree .newnode{transform-box:fill-box;transform-origin:center;animation:pop .4s ease-out both}
+#tree .cand{cursor:pointer}
+#tree .cand:hover rect,#tree .cand:focus rect{stroke:var(--acc);stroke-width:3}
+#tree .shake{animation:shake .35s}
+#tree .st{cursor:pointer}
+.zoom{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.zoom button{min-height:36px;min-width:36px;padding:4px 10px;background:color-mix(in srgb,var(--bg) 90%,transparent)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border-top:1px solid var(--line);background:var(--soft);align-items:center}
+.ctrl .hint{font-size:13px;color:var(--mute);margin-left:auto}
+#speedW{display:none;align-items:center;gap:6px;font-size:14px}
+body.show #speedW{display:flex}
+#speed{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#track{display:flex;gap:4px;padding:10px 12px 0;flex-wrap:wrap}
+#track button{min-height:26px;min-width:30px;padding:0 6px;font-size:12px;border-radius:6px;background:var(--soft);border-color:transparent;color:var(--mute)}
+#track button.done{background:color-mix(in srgb,var(--blue) 18%,var(--bg));color:var(--blue)}
+#track button.cur{background:var(--acc);color:#fff}
+#track button.miss{box-shadow:inset 0 -3px 0 var(--bad)}
 </style>
 <main>
-  <section>
+  <section class="stage" aria-label="Cây trạng thái">
+    <div id="track" aria-label="Các trạng thái"></div>
     <div id="treeBox"><svg id="tree" role="img" aria-label="Cây trạng thái"></svg></div>
-    <div class="row">
-      <button id="next" class="pri">Tiếp</button>
-      <button id="reveal">Xem đáp án bước này</button>
-      <button id="all">Hiện toàn bộ cây</button>
-      <button id="restart">Làm lại từ đầu</button>
+    <div class="zoom"><button id="zOut" aria-label="Thu nhỏ">−</button><button id="zFit" aria-label="Vừa khung">Vừa</button><button id="zIn" aria-label="Phóng to">+</button></div>
+    <div class="ctrl">
+      <button id="undo" title="Lùi lại (←)">← Lùi lại</button>
+      <button id="reveal" title="Xem đáp án (R)">Xem đáp án</button>
+      <button id="next" class="pri" title="Tiếp (Enter)">Tiếp →</button>
+      <button id="all">Hiện toàn bộ</button>
+      <span id="speedW"><button id="play" class="pri">▶ Chạy</button><label for="speed">Tốc độ</label><select id="speed"><option value="3500">Chậm</option><option value="2200" selected>Vừa</option><option value="1200">Nhanh</option></select></span>
+      <span class="hint"><kbd>1</kbd>–<kbd>9</kbd> chọn · <kbd>Enter</kbd> tiếp · <kbd>←</kbd> lùi · <kbd>R</kbd> đáp án</span>
     </div>
   </section>
-  <aside class="card" aria-live="polite">
-    <h2 id="stTitle">Trạng thái</h2>
-    <p id="q"></p>
-    <div id="rqInfo"></div>
-    <div id="chips"></div>
-    <div id="fb"></div>
-    <div id="score"></div>
+
+  <style>
+  aside{display:flex;flex-direction:column;gap:14px}
+  .card{background:var(--soft);border-radius:16px;padding:16px}
+  .card h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:600}
+  #stTitle{font-size:22px;font-weight:800;margin:0}
+  #stSub{font-size:14px;color:var(--mute);margin:2px 0 12px}
+  .lane{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+  .lane .lab{font-size:12px;font-weight:600;color:var(--mute)}
+  .lane .lab i{font-style:normal;font-weight:500;margin-left:6px}
+  .cpu{flex:1;min-height:46px;border:2px dashed var(--line);border-radius:10px;display:flex;align-items:center;padding:0 12px;font-weight:600;color:var(--mute)}
+  .cpu.busy{border-style:solid;color:#fff}
+  .queue{flex:1;display:flex;gap:6px;flex-wrap:wrap;min-height:46px;align-items:center}
+  .pill{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:58px;min-height:46px;padding:4px 8px;border-radius:10px;background:var(--bg);border:1px solid var(--line);border-left:5px solid var(--c);font-weight:700;font-size:15px;line-height:1.15}
+  .pill small{font-weight:500;font-size:11px;color:var(--mute)}
+  .queue .pill:first-child{box-shadow:0 0 0 2px var(--acc)}
+  #q{font-weight:700;font-size:17px;margin:4px 0 8px}
+  #chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+  #chips button{border:2px solid var(--line);border-left:6px solid var(--c);text-align:left;display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;padding:8px 10px}
+  #chips button b{font-size:16px}
+  #chips button small{font-size:12px;color:var(--mute);font-weight:500}
+  #chips button:hover{border-color:var(--acc);border-left-color:var(--c)}
+  #chips kbd{align-self:flex-end;margin-top:-18px}
+  #fb{margin-top:12px;padding:12px 14px;border-radius:12px;display:none;font-size:15px}
+  #fb.ok{display:block;background:color-mix(in srgb,var(--ok) 14%,var(--bg));border-left:5px solid var(--ok)}
+  #fb.bad{display:block;background:color-mix(in srgb,var(--bad) 13%,var(--bg));border-left:5px solid var(--bad)}
+  #fb.info{display:block;background:color-mix(in srgb,var(--blue) 12%,var(--bg));border-left:5px solid var(--blue)}
+  #fb b{display:block;margin-bottom:2px}
+  .meter{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}
+  .meter div{flex:1;height:8px;border-radius:8px;background:var(--line);overflow:hidden}
+  .meter i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+  </style>
+  <aside aria-live="polite">
+    <div class="card">
+      <p id="stTitle">S0</p>
+      <p id="stSub"></p>
+      <div class="lane"><span class="lab">CPU</span><div id="cpu" class="cpu">rảnh</div></div>
+      <div class="lane"><span class="lab">Ready Queue<i>đầu hàng (viền cam) → cuối hàng</i></span><div id="queue" class="queue"></div></div>
+      <p id="q"></p>
+      <div id="chips"></div>
+      <div id="fb"></div>
+    </div>
+    <div class="card">
+      <h2>Dự đoán đúng ngay lần đầu</h2>
+      <div class="meter"><div><i id="meterBar"></i></div><span id="meterTxt">0/0</span></div>
+    </div>
   </aside>
 </main>
 
 <style>
-.band{padding:0 max(4vw,16px) 20px;max-width:1400px;margin:0 auto}
-#gantt{display:flex;height:48px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
-#gantt div{display:flex;align-items:center;justify-content:center;font-weight:600;color:#fff;border-right:1px solid var(--bg);font-size:14px;white-space:nowrap;overflow:hidden}
-#gantt .idle{background:repeating-linear-gradient(45deg,var(--line) 0 6px,transparent 6px 12px);color:var(--mute)}
-#ticks{position:relative;height:22px;font-size:13px;color:var(--mute)}
-#ticks span{position:absolute;transform:translateX(-50%)}
-table{border-collapse:collapse;width:100%;background:var(--bg);border-radius:8px}
-th,td{border:1px solid var(--line);padding:6px 8px;text-align:center}
-th{background:var(--panel);font-weight:600}
-td input{width:100%;max-width:90px;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);text-align:center}
-.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
-@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
-label{font-weight:600;font-size:15px}
-.ctl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:12px}
-.ctl div{display:flex;flex-direction:column;gap:4px}
-.ctl select,.ctl input{min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
-.note{font-size:14px;color:var(--mute)}
-#res tfoot td{font-weight:700}
+.band{max-width:1440px;margin:0 auto;padding:0 max(3vw,16px) 18px}
+.band h2{font-size:18px;margin:6px 0 10px}
+.gbox{background:var(--soft);border-radius:16px;padding:16px 20px 8px}
+#gantt{position:relative;height:52px;display:flex;border-radius:10px;overflow:hidden;background:var(--bg);border:1px solid var(--line)}
+#gantt div{display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:14px;border-right:2px solid var(--bg);white-space:nowrap;overflow:hidden;animation:grow .3s ease-out both}
+#gantt .idle{background:repeating-linear-gradient(45deg,var(--line) 0 6px,transparent 6px 12px);color:var(--mute);font-weight:500}
+#gantt .ghost{background:transparent;border-right:1px dashed var(--line);animation:none}
+#ticks{position:relative;height:24px;font-size:13px;color:var(--mute)}
+#ticks span{position:absolute;transform:translateX(-50%);top:4px}
 </style>
 <section class="band">
-  <h2>Biểu đồ Gantt (cập nhật sau mỗi quyết định)</h2>
-  <div class="scroll"><div style="min-width:480px;padding:0 12px"><div id="gantt"></div><div id="ticks"></div></div></div>
+  <h2>Biểu đồ Gantt</h2>
+  <div class="gbox"><div class="scroll"><div style="min-width:520px;padding:0 10px"><div id="gantt"></div><div id="ticks"></div></div></div></div>
 </section>
 
-<section class="band grid2">
-  <div class="card">
-    <h2>Bài toán</h2>
-    <div class="ctl">
-      <div><label for="preset">Ví dụ có sẵn</label>
-        <select id="preset">
-          <option value="rr">Round Robin, quantum 2 (5 tiến trình)</option>
-          <option value="sjf">SJF không trưng dụng (4 tiến trình)</option>
-          <option value="pr">Priority không trưng dụng (4 tiến trình)</option>
-          <option value="fcfs">FCFS (4 tiến trình)</option>
-        </select></div>
-      <div><label for="alg">Thuật toán</label>
-        <select id="alg">
-          <option value="FCFS">FCFS</option>
-          <option value="SJF">SJF (không trưng dụng)</option>
-          <option value="PR">Priority (không trưng dụng)</option>
-          <option value="RR">Round Robin</option>
-        </select></div>
-      <div id="qWrap"><label for="quant">Quantum</label><input id="quant" type="number" min="1" value="2" style="width:90px"></div>
-    </div>
-    <div class="scroll"><table id="procs"><thead><tr><th>Tiến trình</th><th>Arrival Time</th><th>Burst Time</th><th>Priority</th><th></th></tr></thead><tbody></tbody></table></div>
-    <div class="row"><button id="add">Thêm tiến trình</button><button id="run" class="pri">Bắt đầu mô phỏng</button></div>
-    <p class="note">Priority: số nhỏ hơn là ưu tiên cao hơn. Khi hai tiến trình bằng nhau theo tiêu chí, chọn tiến trình đến trước. Round Robin: tiến trình đến đúng lúc một tiến trình hết quantum được xếp vào hàng đợi trước tiến trình vừa bị thu hồi CPU.</p>
-  </div>
-  <div class="card">
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:18px}
+@media(max-width:960px){.two{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;background:var(--bg);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:8px;text-align:center}
+th{font-size:13px;color:var(--mute);font-weight:600;background:var(--soft)}
+tfoot td{font-weight:800;border-bottom:0}
+td:first-child{font-weight:700;text-align:left}
+td .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--c)}
+.cmp{display:flex;flex-direction:column;gap:8px}
+.cr{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;align-items:center;font-size:14px}
+.cr.cur b{color:var(--acc)}
+.bars{display:flex;flex-direction:column;gap:3px}
+.bars div{height:14px;border-radius:4px;display:flex;align-items:center;justify-content:flex-end;padding-right:6px;font-size:11px;font-weight:700;color:#fff;min-width:28px;transition:width .4s}
+.lg{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-bottom:8px}
+.lg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.note{font-size:13px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+</style>
+<section class="band two">
+  <div class="gbox">
     <h2>Kết quả</h2>
-    <div class="scroll"><table id="res" class="stack"><thead><tr><th>Tiến trình</th><th>AT</th><th>BT</th><th>Hoàn tất</th><th>Turnaround</th><th>Waiting</th><th>Response</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+    <div class="scroll"><table id="res"><thead><tr><th>Tiến trình</th><th>AT</th><th>BT</th><th>Hoàn tất</th><th>Turnaround</th><th>Waiting</th><th>Response</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
     <p class="note" id="resNote">Bảng hiện đầy đủ khi cây đi đến nút lá.</p>
-    <p class="note">Ký hiệu trên cây: hình tròn xanh là trạng thái, đường đậm là quyết định của thuật toán, ô nét đứt là tiến trình đang chờ, ô đỏ có dấu ✗ là dự đoán sai của bạn, hình tròn viền đôi là nút lá.</p>
+    <div class="row"><button id="copyRes">Sao chép bảng</button><button id="pngTree">Tải ảnh cây (PNG)</button><button id="svgTree">Tải ảnh cây (SVG)</button></div>
+    <p class="note" id="exNote"></p>
+  </div>
+  <div class="gbox">
+    <h2>So sánh các thuật toán trên cùng dữ liệu</h2>
+    <div class="lg"><span><i style="background:var(--blue)"></i>Waiting TB</span><span><i style="background:var(--acc)"></i>Turnaround TB</span></div>
+    <div id="cmp" class="cmp"></div>
   </div>
 </section>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;max-width:min(720px,94vw);width:100%;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(8,16,32,.55)}
+.dh{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.dh h2{margin:0;font-size:20px}
+.db{padding:16px 20px}
+#procs td{padding:5px}
+#procs input{width:100%;max-width:88px;min-height:40px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);text-align:center}
+#procs td:first-child{text-align:center}
+.df{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#err{color:var(--bad);font-size:14px;margin:8px 0 0}
+footer{max-width:1440px;margin:0 auto;padding:6px max(3vw,16px) 28px;font-size:13px;color:var(--mute)}
+body.big #treeBox{height:min(74vh,900px)}
+body.big .band.two{display:none}
+</style>
+<section class="band"><p class="note">Quy ước: Priority — số nhỏ hơn là ưu tiên cao hơn. Hai tiến trình bằng nhau theo tiêu chí thì chọn tiến trình đến trước; với thuật toán có trưng dụng, tiến trình đang chạy được giữ CPU khi hòa. Round Robin — tiến trình đến đúng lúc một tiến trình hết quantum được xếp vào hàng đợi trước tiến trình vừa bị thu hồi CPU. Thuật toán có trưng dụng ra quyết định cả khi có tiến trình mới đến, và tiến trình đang chạy cũng là một nhánh.</p></section>
+
+<dialog id="dlg" aria-labelledby="dlgT">
+  <div class="dh"><h2 id="dlgT">Dữ liệu tiến trình</h2><button id="dlgX" aria-label="Đóng">✕</button></div>
+  <div class="db">
+    <div class="scroll"><table id="procs"><thead><tr><th>Tiến trình</th><th>Arrival Time</th><th>Burst Time</th><th>Priority</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="row"><button id="add">+ Thêm tiến trình</button></div>
+    <p id="err"></p>
+  </div>
+  <div class="df"><button id="dlgC">Hủy</button><button id="dlgOk" class="pri">Áp dụng và bắt đầu</button></div>
+</dialog>
+
+<footer>Công cụ hỗ trợ dạy học học phần Hệ điều hành. Dữ liệu trong các bài toán mẫu là ví dụ minh họa.</footer>
 
 <script>
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const PRESETS = {
+const PAL = ['#2b5797','#e8742a','#2e7d32','#8e44ad','#c0392b','#0f8b8d','#9c6b00','#d0457a','#4a5a8a'];
+const NAME = {FCFS:'FCFS',SJF:'SJF',SRTF:'SRTF',PR:'Priority',PRP:'Priority có trưng dụng',RR:'Round Robin'};
+const PRE = {
   rr:{alg:'RR',q:2,p:[['P1',0,5,1],['P2',1,4,1],['P3',2,2,1],['P4',3,1,1],['P5',4,3,1]]},
   sjf:{alg:'SJF',q:2,p:[['P1',0,7,2],['P2',1,3,1],['P3',2,5,3],['P4',3,2,2]]},
+  srtf:{alg:'SRTF',q:2,p:[['P1',0,8,1],['P2',1,4,1],['P3',2,9,1],['P4',3,5,1]]},
   pr:{alg:'PR',q:2,p:[['P1',0,4,3],['P2',1,3,1],['P3',2,2,4],['P4',3,1,2]]},
-  fcfs:{alg:'FCFS',q:2,p:[['P1',0,5,1],['P2',2,3,1],['P3',3,1,1],['P4',9,2,1]]}
+  prp:{alg:'PRP',q:2,p:[['P1',0,5,3],['P2',1,3,1],['P3',2,4,4],['P4',4,2,2]]},
+  fcfs:{alg:'FCFS',q:2,p:[['P1',0,5,1],['P2',2,3,1],['P3',3,1,1],['P4',11,2,1]]}
 };
-const COLORS = ['#2b5797','#e8742a','#2e7d32','#8e44ad','#c0392b','#16a085','#7f6000','#d35400'];
-const ALGNAME = {FCFS:'FCFS',SJF:'SJF',PR:'Priority',RR:'Round Robin'};
+let procs = [], alg = 'RR', quantum = 2, mode = 'learn';
+let sim = null, step = 0, phase = 'ask', wrong = {}, first = {}, hist = [], view = null, zoom = 1, timer = null, anim = {};
 
-let procs = [], alg = 'RR', quantum = 2;
-let sim = null, step = 0, phase = 'ask', wrong = {}, firstTry = {}, tried = {};
-
-/* ---------- Mô phỏng ---------- */
+/* ===== Mô phỏng ===== */
 function simulate(list, alg, q) {
   const P = list.map((p, i) => ({...p, i}));
   const order = [...P].sort((a, b) => a.at - b.at || a.i - b.i);
-  const rem = {}, first = {}, done = {};
+  const rem = {}, fst = {}, done = {};
   P.forEach(p => rem[p.name] = p.bt);
-  let t = 0, k = 0, rq = [], states = [], gantt = [], fin = 0, idle = null;
-  const admit = upTo => { while (k < order.length && order[k].at <= upTo) rq.push(order[k++]); };
+  const pre = alg === 'SRTF' || alg === 'PRP';
+  let t = 0, k = 0, rq = [], states = [], gantt = [], fin = 0, idle = null, cur = null;
+  const admit = u => { while (k < order.length && order[k].at <= u) rq.push(order[k++]); };
+  const key = c => alg === 'SJF' || alg === 'SRTF' ? c.rem : alg === 'PR' || alg === 'PRP' ? c.pr : 0;
   admit(0);
   while (fin < P.length) {
-    if (!rq.length) { const nt = order[k].at; gantt.push({name:null, s:t, e:nt}); idle = [t, nt]; t = nt; admit(t); continue; }
-    const cands = rq.map(p => ({name:p.name, at:p.at, bt:p.bt, pr:p.pr, rem:rem[p.name], i:p.i}));
+    if (!rq.length && !cur) { const nt = order[k].at; gantt.push({name: null, s: t, e: nt}); idle = [t, nt]; t = nt; admit(t); continue; }
+    const pool = cur ? [cur, ...rq] : [...rq];
+    const cands = pool.map(p => ({name: p.name, at: p.at, bt: p.bt, pr: p.pr, rem: rem[p.name], i: p.i, run: p === cur}));
     let ci = 0;
-    if (alg === 'SJF') ci = best(cands, (a, b) => a.rem - b.rem);
-    if (alg === 'PR') ci = best(cands, (a, b) => a.pr - b.pr);
-    const ch = rq[ci], run = alg === 'RR' ? Math.min(q, rem[ch.name]) : rem[ch.name];
-    rq.splice(ci, 1);
-    const s = t; if (!(ch.name in first)) first[ch.name] = s;
-    t += run; rem[ch.name] -= run; admit(t);
+    if (alg !== 'FCFS' && alg !== 'RR') for (let j = 1; j < cands.length; j++) {
+      const a = cands[j], b = cands[ci];
+      const d = key(a) - key(b) || (b.run ? 1 : a.run ? -1 : 0) || a.at - b.at || a.i - b.i;
+      if (d < 0) ci = j;
+    }
+    const ch = pool[ci], prev = cur;
+    if (cur && ch !== cur) rq.push(cur);
+    if (ch !== cur) rq.splice(rq.indexOf(ch), 1); cur = ch;
+    const nextA = k < order.length ? order[k].at : Infinity;
+    const run = alg === 'RR' ? Math.min(q, rem[ch.name]) : pre ? Math.min(rem[ch.name], nextA - t) : rem[ch.name];
+    if (!(ch.name in fst)) fst[ch.name] = t;
+    const s = t; t += run; rem[ch.name] -= run; admit(t);
     const left = rem[ch.name];
-    if (left > 0) rq.push(ch); else { done[ch.name] = t; fin++; }
-    gantt.push({name:ch.name, s, e:t});
-    states.push({t:s, cands, chosen:ch.name, s, e:t, run, left, idle});
+    if (left === 0) { done[ch.name] = t; fin++; cur = null; }
+    else if (!pre) { rq.push(ch); cur = null; }
+    const g = gantt[gantt.length - 1];
+    if (g && g.name === ch.name && g.e === s) g.e = t; else gantt.push({name: ch.name, s, e: t});
+    states.push({t: s, cands, chosen: ch.name, s, e: t, run, left, idle, preempt: prev && prev !== ch ? prev.name : null, keep: prev === ch});
     idle = null;
   }
-  const rows = P.map(p => ({name:p.name, at:p.at, bt:p.bt, ct:done[p.name], tat:done[p.name]-p.at, wt:done[p.name]-p.at-p.bt, rt:first[p.name]-p.at}));
-  return {states, gantt, rows, end:t};
+  const rows = P.map(p => ({name: p.name, at: p.at, bt: p.bt, ct: done[p.name], tat: done[p.name] - p.at, wt: done[p.name] - p.at - p.bt, rt: fst[p.name] - p.at}));
+  return {states, gantt, rows, end: t};
 }
-function best(c, cmp) { let b = 0; for (let i = 1; i < c.length; i++) { const d = cmp(c[i], c[b]) || (c[i].at - c[b].at) || (c[i].i - c[b].i); if (d < 0) b = i; } return b; }
 
-/* ---------- Giải thích ---------- */
-const crit = c => alg === 'SJF' ? `BT ${c.rem}` : alg === 'PR' ? `ưu tiên ${c.pr}` : alg === 'RR' ? `còn ${c.rem}` : `đến t=${c.at}`;
+/* ===== Lời giải thích ===== */
+const col = n => PAL[procs.findIndex(p => p.name === n) % PAL.length] || '#777';
+const crit = c => ({SJF: `BT ${c.rem}`, SRTF: `còn ${c.rem}`, PR: `ưu tiên ${c.pr}`, PRP: `ưu tiên ${c.pr} · còn ${c.rem}`, RR: `còn ${c.rem}`, FCFS: `đến t=${c.at}`})[alg];
 function why(st) {
-  const c = st.cands.find(x => x.name === st.chosen), list = st.cands.map(x => `${x.name} (${crit(x)})`).join(', ');
+  const c = st.cands.find(x => x.name === st.chosen), N = st.chosen;
   let r;
-  if (st.cands.length === 1) r = `Chỉ có ${st.chosen} trong Ready Queue nên không có lựa chọn nào khác; cây không tỏa nhánh ở bước này.`;
-  else if (alg === 'FCFS') r = `${st.chosen} đứng đầu hàng đợi vì đến sớm nhất (t = ${c.at}). Ứng viên: ${list}.`;
-  else if (alg === 'SJF') r = `${st.chosen} có Burst Time nhỏ nhất (${c.rem}) trong các ứng viên: ${list}.`;
-  else if (alg === 'PR') r = `${st.chosen} có độ ưu tiên cao nhất (số ưu tiên ${c.pr}, số nhỏ là ưu tiên cao) trong các ứng viên: ${list}.`;
-  else r = `${st.chosen} đứng đầu Ready Queue. Round Robin luôn cấp CPU cho tiến trình đầu hàng đợi.`;
-  if (alg === 'RR') r += st.left > 0 ? ` ${st.chosen} chạy ${st.run} đơn vị (hết quantum), còn ${st.left}, quay lại cuối hàng đợi.` : st.run < quantum ? ` ${st.chosen} chỉ cần ${st.run} đơn vị nên hoàn tất trước khi hết quantum.` : ` ${st.chosen} chạy ${st.run} đơn vị và hoàn tất, không quay lại hàng đợi.`;
-  else r += ` ${st.chosen} chạy từ t = ${st.s} đến t = ${st.e} và hoàn tất.`;
+  if (st.cands.length === 1) r = `Chỉ có ${N} là ứng viên nên không có lựa chọn nào khác; cây không tỏa nhánh ở bước này.`;
+  else if (alg === 'FCFS') r = `${N} đứng đầu hàng đợi vì đến sớm nhất (t = ${c.at}).`;
+  else if (alg === 'RR') r = `${N} đứng đầu Ready Queue; Round Robin luôn cấp CPU cho tiến trình đầu hàng đợi.`;
+  else if (alg === 'SJF' || alg === 'SRTF') r = `${N} có thời gian ${alg === 'SJF' ? 'xử lý' : 'còn lại'} nhỏ nhất (${c.rem}) trong số các ứng viên.`;
+  else r = `${N} có độ ưu tiên cao nhất (số ${c.pr}) trong số các ứng viên.`;
+  if (st.cands.length > 1 && st.keep) r += ` ${N} đang chạy và vẫn thắng nên tiếp tục giữ CPU.`;
+  if (st.preempt) r += ` ${N} trưng dụng CPU của ${st.preempt}; ${st.preempt} quay về Ready Queue.`;
+  if (alg === 'RR') r += st.left > 0 ? ` Chạy ${st.run} đơn vị (hết quantum), còn ${st.left}, quay lại cuối hàng đợi.` : st.run < quantum ? ` Chỉ cần ${st.run} đơn vị nên hoàn tất trước khi hết quantum.` : ` Chạy ${st.run} đơn vị và hoàn tất.`;
+  else if (st.left > 0) r += ` Chạy đến t = ${st.e} thì có tiến trình mới đến, tạo một điểm ra quyết định mới.`;
+  else r += ` Chạy từ t = ${st.s} đến t = ${st.e} và hoàn tất.`;
   return r;
 }
-function whyNot(st, pick) {
-  const p = st.cands.find(x => x.name === pick), c = st.cands.find(x => x.name === st.chosen);
-  if (alg === 'RR' || alg === 'FCFS') return `${pick} không đứng đầu hàng đợi. ${alg === 'RR' ? 'Round Robin' : 'FCFS'} chọn tiến trình đầu hàng đợi, không xét Burst Time hay độ ưu tiên. Hãy thử lại.`;
-  if (alg === 'SJF') return p.rem > c.rem ? `${pick} có Burst Time ${p.rem}, lớn hơn ${c.rem} của ${st.chosen}. Hãy thử lại.` : `${pick} bằng Burst Time với ${st.chosen} nhưng đến sau (quy tắc phá hòa: đến trước được chọn). Hãy thử lại.`;
-  return p.pr > c.pr ? `${pick} có số ưu tiên ${p.pr}, thấp hơn mức ưu tiên ${c.pr} của ${st.chosen}. Hãy thử lại.` : `${pick} bằng độ ưu tiên với ${st.chosen} nhưng đến sau. Hãy thử lại.`;
+function whyNot(st, n) {
+  const p = st.cands.find(x => x.name === n), c = st.cands.find(x => x.name === st.chosen);
+  if (alg === 'RR' || alg === 'FCFS') return `${n} không đứng đầu hàng đợi. ${NAME[alg]} chỉ xét thứ tự trong hàng đợi, không xét Burst Time hay độ ưu tiên.`;
+  const lbl = alg === 'SJF' ? 'Burst Time' : alg === 'SRTF' ? 'thời gian còn lại' : 'số ưu tiên';
+  const pv = alg === 'PR' || alg === 'PRP' ? p.pr : p.rem, cv = alg === 'PR' || alg === 'PRP' ? c.pr : c.rem;
+  let r = pv > cv ? `${n} có ${lbl} ${pv}, lớn hơn ${cv} của ${st.chosen}.` : c.run ? `${n} bằng ${st.chosen} về ${lbl}, nhưng ${st.chosen} đang chạy nên được giữ CPU khi hòa.` : `${n} bằng ${st.chosen} về ${lbl} nhưng đến sau (quy tắc phá hòa).`;
+  if (p.run) r = `${n} đang chạy nhưng bị trưng dụng: ` + r;
+  return r;
 }
 
-/* ---------- Vẽ cây ---------- */
-const TX = 170, RH = 96, BW = 92, BH = 44, GAP = 104, X0 = 290;
+/* ===== Vẽ cây ===== */
+const TX = 190, RH = 104, BW = 104, BH = 50, GAP = 116, X0 = 320;
 function drawTree() {
-  const svg = $('tree'), S = sim.states, rows = [];
-  let maxX = 360;
-  const node = (x, y, lab, leaf) => `<g>${leaf ? `<circle cx="${x}" cy="${y}" r="31" fill="none" stroke="var(--ok)" stroke-width="2"/>` : ''}<circle cx="${x}" cy="${y}" r="26" fill="${leaf ? 'var(--ok)' : 'var(--blue)'}"/><text x="${x}" y="${y - 3}" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">${lab[0]}</text><text x="${x}" y="${y + 13}" text-anchor="middle" fill="#fff" font-size="12">${lab[1]}</text></g>`;
-  const box = (x, y, c, cls, extra) => `<g class="${cls}" ${extra || ''}><rect x="${x - BW / 2}" y="${y - BH / 2}" width="${BW}" height="${BH}" rx="6" fill="${cls === 'bad' ? 'color-mix(in srgb,var(--bad) 18%,var(--bg))' : 'var(--wait)'}" stroke="${cls === 'bad' ? 'var(--bad)' : cls === 'cand' ? 'var(--blue)' : 'var(--mute)'}" stroke-width="${cls === 'cand' ? 2 : 1.5}" ${cls === 'wait' || cls === 'bad' ? 'stroke-dasharray="5 4"' : ''}/><text x="${x}" y="${y - 3}" text-anchor="middle" font-size="13" font-weight="600" fill="${cls === 'bad' ? 'var(--bad)' : 'var(--ink)'}">${esc(c.name)}${cls === 'bad' ? ' ✗' : ''}</text><text x="${x}" y="${y + 13}" text-anchor="middle" font-size="11" fill="var(--mute)">${esc(cls === 'cand' ? crit(c) : cls === 'bad' ? 'dự đoán sai' : 'chờ · ' + crit(c))}</text></g>`;
-  const y = i => 44 + i * RH;
-  let out = '';
-  const shown = phase === 'done' ? S.length : step;
-  out += node(TX, y(0), ['S0', 't=' + (S[0].idle ? S[0].idle[0] : 0)]);
+  const S = sim.states, svg = $('tree'), y = i => 52 + i * RH;
+  const shown = phase === 'done' ? S.length : step, mark = anim; anim = {};
+  let maxX = 420, out = '';
+  const node = (i, x, yy, t, leaf, isNew) => `<g class="st${isNew ? ' newnode' : ''}" data-s="${i}" tabindex="0" role="button" aria-label="Xem lại trạng thái S${i}">${leaf ? `<circle cx="${x}" cy="${yy}" r="34" fill="none" stroke="var(--ok)" stroke-width="2.5"/>` : ''}<circle cx="${x}" cy="${yy}" r="28" fill="${leaf ? '#2e7d32' : view === i ? 'var(--acc)' : 'var(--node)'}"/><text x="${x}" y="${yy - 3}" text-anchor="middle" fill="#fff" font-size="14" font-weight="800">S${i}</text><text x="${x}" y="${yy + 14}" text-anchor="middle" fill="#fff" font-size="12">t=${t}</text></g>`;
+  const box = (x, yy, c, cls, extra, sub) => `<g class="${cls}" ${extra || ''}><rect x="${x - BW / 2}" y="${yy - BH / 2}" width="${BW}" height="${BH}" rx="10" fill="${cls.includes('bad') ? 'color-mix(in srgb,var(--bad) 14%,var(--bg))' : cls.includes('cand') ? 'var(--bg)' : 'var(--wait)'}" stroke="${cls.includes('bad') ? 'var(--bad)' : cls.includes('cand') ? col(c.name) : 'var(--line)'}" stroke-width="${cls.includes('cand') ? 2.5 : 1.5}" ${cls.includes('cand') ? '' : 'stroke-dasharray="5 4"'}/><rect x="${x - BW / 2}" y="${yy - BH / 2}" width="6" height="${BH}" rx="3" fill="${col(c.name)}"/><text x="${x + 3}" y="${yy - 4}" text-anchor="middle" font-size="15" font-weight="800" fill="${cls.includes('bad') ? 'var(--bad)' : 'var(--ink)'}">${esc(c.name)}${cls.includes('bad') ? ' ✗' : ''}${c.run ? ' ⚙' : ''}</text><text x="${x + 3}" y="${yy + 14}" text-anchor="middle" font-size="11.5" fill="var(--mute)">${esc(sub)}</text></g>`;
+  out += node(0, TX, y(0), S[0].idle ? S[0].idle[1] : 0, false, false);
   for (let i = 0; i < S.length && i <= step; i++) {
     const st = S[i], y0 = y(i), y1 = y(i + 1);
     if (i < shown) {
-      const waits = st.cands.filter(c => c.name !== st.chosen);
-      out += `<path d="M${TX} ${y0 + 26} L${TX} ${y1 - 26}" stroke="var(--blue)" stroke-width="3.5" fill="none" marker-end="url(#ah)"/>`;
-      out += `<text x="${TX - 34}" y="${(y0 + y1) / 2 + 4}" text-anchor="end" font-size="12" fill="var(--blue)" font-weight="600">chọn ${esc(st.chosen)} (${st.s}–${st.e})</text>`;
-      waits.forEach((c, k) => { const x = X0 + k * GAP; maxX = Math.max(maxX, x + BW); out += `<path d="M${TX + 18} ${y0 + 19} L${x} ${y1 - BH / 2}" stroke="var(--mute)" stroke-dasharray="5 4" fill="none"/>` + box(x, y1, c, (wrong[i] || []).includes(c.name) ? 'bad' : 'wait'); });
+      const nw = mark.rev === i ? ' new' : '';
+      out += `<g class="${nw}"><path d="M${TX} ${y0 + 28} L${TX} ${y1 - 30}" stroke="var(--blue)" stroke-width="4" fill="none" marker-end="url(#ah)"/><text x="${TX - 38}" y="${(y0 + y1) / 2 - 2}" text-anchor="end" font-size="13" fill="var(--blue)" font-weight="700">chọn ${esc(st.chosen)}</text><text x="${TX - 38}" y="${(y0 + y1) / 2 + 14}" text-anchor="end" font-size="12" fill="var(--mute)">${st.s}–${st.e}${st.preempt ? ' · trưng dụng' : ''}</text></g>`;
+      st.cands.filter(c => c.name !== st.chosen).forEach((c, k) => {
+        const x = X0 + k * GAP; maxX = Math.max(maxX, x + BW);
+        const bad = (wrong[i] || []).includes(c.name);
+        out += `<g class="${nw}"><path d="M${TX + 20} ${y0 + 20} C ${TX + 60} ${y1 - 20}, ${x - 30} ${y1 - 50}, ${x} ${y1 - BH / 2}" stroke="var(--mute)" stroke-dasharray="5 4" fill="none" opacity=".7"/>` + box(x, y1, c, bad ? 'bad' : 'wait', '', bad ? 'bạn đã chọn' : 'chờ · ' + crit(c)) + '</g>';
+      });
       const last = i === S.length - 1;
-      out += node(TX, y1, ['S' + (i + 1), 't=' + (last ? st.e : S[i + 1].idle ? S[i + 1].idle[0] : st.e)], last);
-      if (!last && S[i + 1].idle) out += `<text x="${TX + 36}" y="${y1 + 4}" font-size="11" fill="var(--mute)">CPU rảnh ${S[i + 1].idle[0]}–${S[i + 1].idle[1]}</text>`;
+      const tNext = last ? st.e : S[i + 1].idle ? S[i + 1].idle[1] : st.e;
+      out += node(i + 1, TX, y1, tNext, last, mark.rev === i);
+      if (!last && S[i + 1].idle) out += `<text x="${TX + 40}" y="${y1 + 4}" font-size="12" fill="var(--mute)">CPU rảnh ${S[i + 1].idle[0]}–${S[i + 1].idle[1]}</text>`;
     } else {
-      st.cands.forEach((c, k) => { const x = TX + k * GAP; maxX = Math.max(maxX, x + BW); const isBad = (wrong[i] || []).includes(c.name);
-        out += `<path d="M${TX} ${y0 + 26} L${x} ${y1 - BH / 2}" stroke="var(--mute)" stroke-width="1.5" fill="none"/>` + box(x, y1, c, isBad ? 'bad' : 'cand', isBad ? '' : `tabindex="0" role="button" aria-label="Chọn ${esc(c.name)}" data-p="${esc(c.name)}"`); });
+      st.cands.forEach((c, k) => {
+        const x = TX + k * GAP; maxX = Math.max(maxX, x + BW);
+        const bad = (wrong[i] || []).includes(c.name), sh = mark.shake === c.name ? ' shake' : '';
+        out += `<g class="${mark.ask ? 'new' : ''}"><path d="M${TX} ${y0 + 28} C ${TX} ${y0 + 60}, ${x} ${y1 - 60}, ${x} ${y1 - BH / 2}" stroke="var(--line)" stroke-width="2" fill="none"/>` + box(x, y1, c, (bad ? 'bad' : 'cand') + sh, bad || mode === 'show' ? '' : `tabindex="0" role="button" aria-label="Chọn ${esc(c.name)}" data-p="${esc(c.name)}"`, bad ? 'không phải' : `${mode === 'show' ? '' : '[' + (k + 1) + '] '}${crit(c)}`) + '</g>';
+      });
     }
   }
-  const H = y(Math.min(step, S.length) + 1) + 40;
-  svg.setAttribute('width', maxX + 30); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${maxX + 30} ${H}`);
+  const H = y(Math.min(step, S.length) + 1) + 52, W = maxX + 40;
+  svg.setAttribute('width', W * zoom); svg.setAttribute('height', H * zoom); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.innerHTML = `<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--blue)"/></marker></defs>` + out;
-  const box2 = $('treeBox'); box2.scrollTop = box2.scrollHeight;
+  if (view === null) { const b = $('treeBox'); b.scrollTo({top: b.scrollHeight, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); }
 }
 
-/* ---------- Bảng điều khiển ---------- */
+/* ===== Bảng trạng thái ===== */
+const pill = (c, extra) => `<span class="pill" style="--c:${col(c.name)}">${esc(c.name)}<small>${esc(extra ?? crit(c))}</small></span>`;
+function panel() {
+  const S = sim.states;
+  let i = view ?? step;
+  if (view === null && phase === 'done') {
+    $('stTitle').textContent = `S${S.length} · nút lá`; $('stSub').textContent = `t = ${sim.end}. Mọi tiến trình đã hoàn tất.`;
+    $('cpu').className = 'cpu'; $('cpu').textContent = 'rảnh'; $('cpu').style.background = '';
+    $('queue').innerHTML = '<span class="note">trống</span>'; $('q').textContent = ''; $('chips').innerHTML = ''; return;
+  }
+  const st = S[i], runC = st.cands.find(c => c.run);
+  $('stTitle').textContent = `S${i} · t = ${st.t}`;
+  $('stSub').textContent = view !== null ? 'Đang xem lại trạng thái đã qua. Bấm lại vào nút hoặc nhấn Esc để quay về.' : st.idle ? `CPU rảnh từ ${st.idle[0]} đến ${st.idle[1]} vì chưa có tiến trình nào đến.` : `${st.cands.length} ứng viên đang cạnh tranh CPU.`;
+  const cpu = $('cpu');
+  if (runC) { cpu.className = 'cpu busy'; cpu.style.background = col(runC.name); cpu.textContent = `${runC.name} đang chạy · còn ${runC.rem}`; }
+  else { cpu.className = 'cpu'; cpu.style.background = ''; cpu.textContent = 'rảnh – chờ quyết định'; }
+  const qList = st.cands.filter(c => !c.run);
+  $('queue').innerHTML = qList.length ? qList.map(c => pill(c)).join('') : '<span class="note">trống</span>';
+  if (view !== null || phase !== 'ask' || mode === 'show') {
+    $('q').textContent = view !== null ? `Quyết định: chọn ${st.chosen}` : phase === 'shown' ? 'Đáp án' : 'Đang trình chiếu';
+    $('chips').innerHTML = '';
+    if (view !== null) fb('info', 'Giải thích', why(st));
+    return;
+  }
+  $('q').textContent = st.cands.length > 1 ? `${NAME[alg]} sẽ cấp CPU cho tiến trình nào?` : 'Chỉ có một ứng viên — vẫn hãy xác nhận.';
+  $('chips').innerHTML = st.cands.map((c, k) => (wrong[i] || []).includes(c.name) ? '' : `<button data-p="${esc(c.name)}" style="--c:${col(c.name)}"><b>${esc(c.name)}${c.run ? ' ⚙' : ''}</b><small>${esc(crit(c))}</small><kbd>${k + 1}</kbd></button>`).join('');
+}
+function fb(cls, head, txt) { const f = $('fb'); f.className = cls; f.innerHTML = head || txt ? `<b>${esc(head)}</b>${esc(txt)}` : ''; }
+
 function render() {
-  const S = sim.states, st = S[step];
-  drawTree();
-  if (phase === 'done') {
-    $('stTitle').textContent = `S${S.length} · t = ${sim.end} · nút lá`;
-    $('q').textContent = 'Mọi tiến trình đã hoàn tất.';
-    $('rqInfo').textContent = ''; $('chips').innerHTML = '';
-  } else {
-    $('stTitle').textContent = `S${step} · t = ${st.t}`;
-    $('rqInfo').innerHTML = `<span class="note">${st.idle ? `CPU rảnh từ t = ${st.idle[0]} đến t = ${st.idle[1]} vì chưa có tiến trình nào đến. ` : ''}Ready Queue (theo thứ tự): ${st.cands.map(c => `${esc(c.name)} [${esc(crit(c))}]`).join(', ')}</span>`;
-    if (phase === 'ask') {
-      $('q').textContent = st.cands.length > 1 ? `${ALGNAME[alg]} sẽ cấp CPU cho tiến trình nào?` : 'Chỉ có một ứng viên.';
-      $('chips').innerHTML = st.cands.filter(c => !(wrong[step] || []).includes(c.name)).map(c => `<button data-p="${esc(c.name)}">${esc(c.name)}</button>`).join('');
-    } else { $('q').textContent = 'Đáp án'; $('chips').innerHTML = ''; }
-  }
-  $('next').disabled = phase !== 'shown';
-  $('reveal').disabled = phase !== 'ask';
+  drawTree(); panel(); gantt(); results(); meter(); track();
+  $('next').disabled = view !== null || phase !== 'shown';
+  $('reveal').disabled = view !== null || phase !== 'ask';
   $('all').disabled = phase === 'done';
-  drawGantt(); drawRes(); drawScore();
+  $('undo').disabled = !hist.length;
+  $('play').textContent = timer ? '❚❚ Dừng' : '▶ Chạy';
+  $('play').disabled = phase === 'done';
 }
-function pick(name) {
-  if (phase !== 'ask') return;
-  const st = sim.states[step];
-  if (!(step in tried)) tried[step] = true;
-  if (name === st.chosen) {
-    if (!(step in firstTry)) firstTry[step] = !(wrong[step] || []).length;
-    phase = 'shown'; fb('ok', (st.cands.length > 1 ? 'Đúng. ' : '') + why(st));
-  } else {
-    (wrong[step] = wrong[step] || []).push(name); firstTry[step] = false;
-    fb('bad', whyNot(st, name));
-  }
-  render();
+function track() {
+  const S = sim.states, n = S.length;
+  $('track').innerHTML = Array.from({length: n + 1}, (_, i) => {
+    const reached = phase === 'done' || i <= step, cls = [i === (view ?? (phase === 'done' ? n : step)) ? 'cur' : reached ? 'done' : '', (wrong[i] || []).length ? 'miss' : ''].join(' ');
+    return `<button class="${cls}" data-s="${i}" ${reached ? '' : 'disabled'} aria-label="Trạng thái S${i}">S${i}</button>`;
+  }).join('');
 }
-function fb(cls, txt) { const f = $('fb'); f.className = cls; f.textContent = txt; }
-function next() {
-  if (phase !== 'shown') return;
-  step++; if (step >= sim.states.length) { phase = 'done'; step = sim.states.length; fb('info', 'Cây đã đi đến nút lá. Hãy nhìn lại: trạng thái nào tỏa nhiều nhánh nhất, và vì sao?'); }
-  else { phase = 'ask'; fb('', ''); $('fb').className = ''; }
-  render(); save();
+function gantt() {
+  const S = sim.states, done = phase === 'done' ? S.length : step + (phase === 'shown' ? 1 : 0);
+  const lastE = done ? S[done - 1].e : 0, T = sim.end || 1;
+  const segs = sim.gantt.map(g => ({...g, e: Math.min(g.e, lastE)})).filter(g => g.e > g.s);
+  const html = segs.map(g => `<div class="${g.name ? '' : 'idle'}" style="width:${(g.e - g.s) / T * 100}%;${g.name ? 'background:' + col(g.name) : ''}" title="${esc(g.name || 'rảnh')} ${g.s}–${g.e}">${esc(g.name || 'rảnh')}</div>`).join('');
+  $('gantt').innerHTML = html + (lastE < T ? `<div class="ghost" style="width:${(T - lastE) / T * 100}%"></div>` : '');
+  const ts = [...new Set([0, ...segs.map(g => g.e)])];
+  $('ticks').innerHTML = ts.map(t => `<span style="left:${t / T * 100}%">${t}</span>`).join('');
 }
-function reveal() { if (phase !== 'ask') return; firstTry[step] = false; phase = 'shown'; fb('info', why(sim.states[step])); render(); }
-function showAll() { phase = 'done'; step = sim.states.length; fb('info', 'Toàn bộ cây đã được hiển thị.'); render(); }
-
-function drawGantt() {
-  const done = phase === 'done' ? sim.states.length : step + (phase === 'shown' ? 1 : 0);
-  const lastE = done ? sim.states[done - 1].e : 0, total = sim.end || 1;
-  const segs = sim.gantt.filter(g => g.e <= lastE);
-  const names = procs.map(p => p.name);
-  $('gantt').innerHTML = segs.map(g => `<div class="${g.name ? '' : 'idle'}" style="width:${(g.e - g.s) / total * 100}%;${g.name ? 'background:' + COLORS[names.indexOf(g.name) % COLORS.length] : ''}" title="${esc(g.name || 'rảnh')} ${g.s}–${g.e}">${esc(g.name || '')}</div>`).join('');
-  const ts = [0, ...segs.map(g => g.e)];
-  $('ticks').innerHTML = ts.map(t => `<span style="left:${t / total * 100}%">${t}</span>`).join('');
-}
-function drawRes() {
-  const tb = $('res').tBodies[0], tf = $('res').tFoot;
+const avg = (R, k) => R.reduce((s, r) => s + r[k], 0) / R.length;
+const fmt = v => v.toLocaleString('vi-VN', {maximumFractionDigits: 2});
+function results() {
+  const tb = $('res').tBodies[0], tf = $('res').tFoot, R = sim.rows;
   if (phase !== 'done') { tb.innerHTML = ''; tf.innerHTML = ''; $('resNote').style.display = ''; return; }
   $('resNote').style.display = 'none';
-  const R = sim.rows, n = R.length, avg = k => (R.reduce((s, r) => s + r[k], 0) / n).toLocaleString('vi-VN', {maximumFractionDigits: 2});
-  tb.innerHTML = R.map(r => `<tr><td>${esc(r.name)}</td><td>${r.at}</td><td>${r.bt}</td><td>${r.ct}</td><td>${r.tat}</td><td>${r.wt}</td><td>${r.rt}</td></tr>`).join('');
-  tf.innerHTML = `<tr><td>Trung bình</td><td></td><td></td><td></td><td>${avg('tat')}</td><td>${avg('wt')}</td><td>${avg('rt')}</td></tr>`;
+  tb.innerHTML = R.map(r => `<tr><td><span class="dot" style="--c:${col(r.name)}"></span>${esc(r.name)}</td><td>${r.at}</td><td>${r.bt}</td><td>${r.ct}</td><td>${r.tat}</td><td>${r.wt}</td><td>${r.rt}</td></tr>`).join('');
+  tf.innerHTML = `<tr><td>Trung bình</td><td></td><td></td><td></td><td>${fmt(avg(R, 'tat'))}</td><td>${fmt(avg(R, 'wt'))}</td><td>${fmt(avg(R, 'rt'))}</td></tr>`;
 }
-function drawScore() {
-  const multi = sim.states.map((s, i) => i).filter(i => sim.states[i].cands.length > 1 && i in firstTry);
-  $('score').textContent = multi.length ? `Dự đoán đúng ngay lần đầu: ${multi.filter(i => firstTry[i]).length}/${multi.length} quyết định có từ hai ứng viên.` : '';
+function compare() {
+  const all = Object.keys(NAME).map(a => { const s = simulate(procs, a, quantum); return {a, wt: avg(s.rows, 'wt'), tat: avg(s.rows, 'tat')}; });
+  const mx = Math.max(...all.map(x => x.tat)) || 1;
+  $('cmp').innerHTML = all.map(x => `<div class="cr ${x.a === alg ? 'cur' : ''}"><b>${esc(NAME[x.a].replace(' có trưng dụng', ' (trưng dụng)'))}</b><div class="bars"><div style="width:${x.wt / mx * 100}%;background:var(--blue)">${fmt(x.wt)}</div><div style="width:${x.tat / mx * 100}%;background:var(--acc)">${fmt(x.tat)}</div></div></div>`).join('') + `<p class="note">Thuật toán đang học được tô màu. Quantum = ${quantum} cho Round Robin.</p>`;
+}
+function meter() {
+  const ks = Object.keys(first).filter(i => sim.states[i] && sim.states[i].cands.length > 1), ok = ks.filter(i => first[i]).length;
+  $('meterTxt').textContent = `${ok}/${ks.length}`; $('meterBar').style.width = ks.length ? ok / ks.length * 100 + '%' : '0';
 }
 
-/* ---------- Nhập liệu ---------- */
-function drawProcs() {
-  $('procs').tBodies[0].innerHTML = procs.map((p, i) => `<tr><td><input id="n${i}" value="${esc(p.name)}" aria-label="Tên tiến trình ${i + 1}"></td><td><input id="a${i}" type="number" min="0" value="${p.at}" aria-label="Arrival Time ${i + 1}"></td><td><input id="b${i}" type="number" min="1" value="${p.bt}" aria-label="Burst Time ${i + 1}"></td><td><input id="r${i}" type="number" min="0" value="${p.pr}" aria-label="Priority ${i + 1}"></td><td><button data-del="${i}" aria-label="Xóa ${esc(p.name)}">Xóa</button></td></tr>`).join('');
-  $('alg').value = alg; $('quant').value = quantum; $('qWrap').style.display = alg === 'RR' ? '' : 'none';
-}
-function readProcs() {
-  procs = procs.map((p, i) => ({name: ($('n' + i).value.trim() || 'P' + (i + 1)).slice(0, 8), at: Math.max(0, parseInt($('a' + i).value) || 0), bt: Math.max(1, parseInt($('b' + i).value) || 1), pr: Math.max(0, parseInt($('r' + i).value) || 0)}));
-  alg = $('alg').value; quantum = Math.max(1, parseInt($('quant').value) || 1);
-}
-function load(key) { const P = PRESETS[key]; alg = P.alg; quantum = P.q; procs = P.p.map(([name, at, bt, pr]) => ({name, at, bt, pr})); drawProcs(); start(); }
-function start(keepStep) {
-  const names = new Set(procs.map(p => p.name));
-  if (names.size !== procs.length) { fb('bad', 'Tên tiến trình phải khác nhau.'); return; }
-  sim = simulate(procs, alg, quantum); step = 0; phase = 'ask'; wrong = {}; firstTry = {}; tried = {};
-  $('fb').className = ''; $('fb').textContent = '';
+/* ===== Tương tác ===== */
+const snap = () => hist.push(JSON.stringify({step, phase, wrong, first}));
+function pick(n) {
+  if (view !== null || phase !== 'ask') return;
+  const st = sim.states[step];
+  snap();
+  if (n === st.chosen) {
+    if (!(step in first)) first[step] = !(wrong[step] || []).length;
+    phase = 'shown'; anim = {rev: step};
+    fb('ok', st.cands.length > 1 ? 'Chính xác' : 'Đúng', why(st));
+  } else {
+    (wrong[step] = wrong[step] || []).push(n); first[step] = false; anim = {shake: n};
+    fb('bad', 'Chưa đúng — hãy thử lại', whyNot(st, n));
+  }
   render(); save();
 }
-function save() { try { localStorage.setItem('cayTrangThai', JSON.stringify({procs, alg, quantum})); } catch (e) {} }
+function next() {
+  if (view !== null || phase !== 'shown') return;
+  snap(); step++;
+  if (step >= sim.states.length) { phase = 'done'; step = sim.states.length; stop(); fb('info', 'Cây đã đến nút lá', 'Hãy nhìn lại: trạng thái nào tỏa nhiều nhánh nhất, và vì sao? Bảng kết quả đã hiện bên dưới.'); }
+  else { phase = 'ask'; anim = {ask: 1}; fb('', '', ''); }
+  render(); save();
+}
+function reveal() { if (view !== null || phase !== 'ask') return; snap(); if (!(step in first)) first[step] = false; phase = 'shown'; anim = {rev: step}; fb('info', 'Đáp án', why(sim.states[step])); render(); save(); }
+function undo() {
+  if (!hist.length) return; stop(); view = null;
+  const h = JSON.parse(hist.pop()); step = h.step; phase = h.phase; wrong = h.wrong; first = h.first;
+  fb('', '', ''); render(); save();
+}
+function showAll() { stop(); snap(); view = null; phase = 'done'; step = sim.states.length; fb('info', 'Toàn bộ cây', 'Bấm vào một nút trạng thái bất kỳ để xem lại quyết định tại đó.'); render(); save(); }
+function inspect(i) {
+  if (i === view) { view = null; fb('', '', ''); render(); return; }
+  const lim = phase === 'done' ? sim.states.length : step;
+  if (i >= lim) { view = null; fb('', '', ''); render(); return; }
+  view = i; render();
+}
+function tick() { if (phase === 'ask') reveal(); else if (phase === 'shown') next(); if (phase === 'done') stop(); }
+function play() { if (timer) return stop(); if (phase === 'done') return; view = null; tick(); timer = setInterval(tick, +$('speed').value); render(); }
+function stop() { if (timer) { clearInterval(timer); timer = null; } if ($('play')) $('play').textContent = '▶ Chạy'; }
+function setMode(m) {
+  mode = m; stop(); document.body.classList.toggle('show', m === 'show'); document.body.classList.toggle('big', m === 'show');
+  $('mLearn').setAttribute('aria-pressed', m === 'learn'); $('mShow').setAttribute('aria-pressed', m === 'show');
+  if (m === 'show') { zoom = 1.15; } else zoom = 1;
+  render(); save();
+}
+function start() {
+  stop(); sim = simulate(procs, alg, quantum); step = 0; phase = 'ask'; wrong = {}; first = {}; hist = []; view = null; anim = {ask: 1};
+  $('alg').value = alg; $('quant').value = quantum; $('qWrap').style.display = alg === 'RR' ? '' : 'none';
+  fb('', '', ''); compare(); render(); save();
+}
+function save() { try { localStorage.setItem('cayTrangThai2', JSON.stringify({procs, alg, quantum})); } catch (e) {} }
 
+/* ===== Dữ liệu ===== */
+function load(k) { const P = PRE[k]; alg = P.alg; quantum = P.q; procs = P.p.map(([name, at, bt, pr]) => ({name, at, bt, pr})); start(); }
+function random() {
+  const n = 4 + Math.floor(Math.random() * 3); let at = 0;
+  procs = Array.from({length: n}, (_, i) => { const p = {name: 'P' + (i + 1), at, bt: 1 + Math.floor(Math.random() * 7), pr: 1 + Math.floor(Math.random() * 5)}; at += Math.floor(Math.random() * 3); return p; });
+  $('preset').value = ''; start();
+}
+let draft = [];
+function openEdit() { stop(); draft = procs.map(p => ({...p})); drawDraft(); $('err').textContent = ''; $('dlg').showModal(); }
+function drawDraft() {
+  $('procs').tBodies[0].innerHTML = draft.map((p, i) => `<tr><td><input id="n${i}" value="${esc(p.name)}" aria-label="Tên tiến trình ${i + 1}"></td><td><input id="a${i}" type="number" min="0" value="${p.at}" aria-label="Arrival Time ${i + 1}"></td><td><input id="b${i}" type="number" min="1" value="${p.bt}" aria-label="Burst Time ${i + 1}"></td><td><input id="r${i}" type="number" min="0" value="${p.pr}" aria-label="Priority ${i + 1}"></td><td><button data-del="${i}" aria-label="Xóa ${esc(p.name)}">Xóa</button></td></tr>`).join('');
+}
+function readDraft() { draft = draft.map((p, i) => ({name: ($('n' + i).value.trim() || 'P' + (i + 1)).slice(0, 8), at: Math.max(0, parseInt($('a' + i).value) || 0), bt: Math.max(1, parseInt($('b' + i).value) || 1), pr: Math.max(0, parseInt($('r' + i).value) || 0)})); }
+
+/* ===== Xuất ===== */
+function svgText() {
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  let s = new XMLSerializer().serializeToString($('tree'));
+  s = s.replace(/color-mix\(in srgb,var\(--bad\) 14%,var\(--bg\)\)/g, '#fbe3e3').replace(/var\((--[a-z]+)\)/g, (_, n) => v(n) || '#888');
+  s = s.replace(/<svg /, `<svg xmlns="http://www.w3.org/2000/svg" style="background:${v('--bg') || '#fff'};font-family:Be Vietnam Pro,Arial,sans-serif" `);
+  return s;
+}
+let dlr = null; try { window.claude?.use?.('downloads').then(d => { dlr = d; }).catch(() => {}); } catch (e) {}
+function dl(blob, name) {
+  if (dlr) { dlr.save({filename: name, data: blob}).then(() => { $('exNote').textContent = 'Đã lưu ' + name + '.'; }).catch(() => { $('exNote').textContent = 'Chưa lưu được tệp.'; }); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  $('exNote').textContent = 'Nếu trình duyệt không tải về, hãy mở công cụ ở trang GitHub Pages để tải.';
+}
+$('svgTree').onclick = () => { try { dl(new Blob([svgText()], {type: 'image/svg+xml'}), 'cay-trang-thai.svg'); } catch (e) { $('exNote').textContent = 'Không tải được ở đây.'; } };
+$('pngTree').onclick = () => {
+  try {
+    const img = new Image(), svg = $('tree'), vb = svg.viewBox.baseVal, k = 2;
+    img.onload = () => { const c = document.createElement('canvas'); c.width = vb.width * k; c.height = vb.height * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); c.toBlob(bl => dl(bl, 'cay-trang-thai.png'), 'image/png'); };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText().replace(/width="[^"]*" height="[^"]*"/, `width="${vb.width}" height="${vb.height}"`));
+  } catch (e) { $('exNote').textContent = 'Không tải được ở đây.'; }
+};
+$('copyRes').onclick = async () => {
+  if (phase !== 'done') { $('exNote').textContent = 'Hãy đi đến nút lá (hoặc bấm Hiện toàn bộ) trước khi sao chép.'; return; }
+  const R = sim.rows, t = ['Tiến trình\tAT\tBT\tHoàn tất\tTurnaround\tWaiting\tResponse', ...R.map(r => [r.name, r.at, r.bt, r.ct, r.tat, r.wt, r.rt].join('\t')), `Trung bình\t\t\t\t${fmt(avg(R, 'tat'))}\t${fmt(avg(R, 'wt'))}\t${fmt(avg(R, 'rt'))}`].join('\n');
+  try { await navigator.clipboard.writeText(t); $('exNote').textContent = 'Đã sao chép — dán thẳng vào Word hoặc Excel.'; } catch (e) { $('exNote').textContent = 'Trình duyệt chặn sao chép.'; }
+};
+
+/* ===== Gắn sự kiện ===== */
 $('chips').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) pick(b.dataset.p); });
-$('tree').addEventListener('click', e => { const g = e.target.closest('[data-p]'); if (g) pick(g.dataset.p); });
-$('tree').addEventListener('keydown', e => { const g = e.target.closest('[data-p]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(g.dataset.p); } });
-$('next').onclick = next; $('reveal').onclick = reveal; $('all').onclick = showAll; $('restart').onclick = () => start();
-$('run').onclick = () => { readProcs(); drawProcs(); start(); };
-$('add').onclick = () => { readProcs(); procs.push({name: 'P' + (procs.length + 1), at: 0, bt: 1, pr: 1}); drawProcs(); };
-$('procs').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b && procs.length > 1) { readProcs(); procs.splice(+b.dataset.del, 1); drawProcs(); } });
-$('alg').onchange = () => { $('qWrap').style.display = $('alg').value === 'RR' ? '' : 'none'; };
-$('preset').onchange = e => load(e.target.value);
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && phase === 'shown' && !e.target.closest('input,select,button,[data-p]')) next(); });
+$('tree').addEventListener('click', e => { const g = e.target.closest('[data-p]'); if (g) return pick(g.dataset.p); const s = e.target.closest('[data-s]'); if (s) inspect(+s.dataset.s); });
+$('tree').addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const g = e.target.closest('[data-p],[data-s]'); if (!g) return; e.preventDefault(); g.dataset.p ? pick(g.dataset.p) : inspect(+g.dataset.s); });
+$('track').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) inspect(+b.dataset.s); });
+$('next').onclick = next; $('reveal').onclick = reveal; $('undo').onclick = undo; $('all').onclick = showAll; $('restart').onclick = start;
+$('play').onclick = play; $('speed').onchange = () => { if (timer) { stop(); play(); } };
+$('mLearn').onclick = () => setMode('learn'); $('mShow').onclick = () => setMode('show');
+$('zIn').onclick = () => { zoom = Math.min(2, zoom + .15); drawTree(); };
+$('zOut').onclick = () => { zoom = Math.max(.4, zoom - .15); drawTree(); };
+$('zFit').onclick = () => { const vb = $('tree').viewBox.baseVal, b = $('treeBox'); zoom = Math.max(.4, Math.min(1.6, (b.clientWidth - 16) / vb.width, (b.clientHeight - 16) / vb.height)); drawTree(); };
+$('alg').onchange = () => { alg = $('alg').value; $('preset').value = ''; start(); };
+$('quant').onchange = () => { quantum = Math.max(1, parseInt($('quant').value) || 1); start(); };
+$('preset').onchange = e => { if (e.target.value) load(e.target.value); };
+$('rand').onclick = random;
+$('edit').onclick = openEdit;
+$('dlgX').onclick = $('dlgC').onclick = () => $('dlg').close();
+$('add').onclick = () => { readDraft(); draft.push({name: 'P' + (draft.length + 1), at: 0, bt: 1, pr: 1}); drawDraft(); };
+$('procs').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b && draft.length > 1) { readDraft(); draft.splice(+b.dataset.del, 1); drawDraft(); } });
+$('dlgOk').onclick = () => { readDraft(); if (new Set(draft.map(p => p.name)).size !== draft.length) { $('err').textContent = 'Tên tiến trình phải khác nhau.'; return; } if (draft.length > 9) { $('err').textContent = 'Tối đa 9 tiến trình.'; return; } procs = draft; $('preset').value = ''; $('dlg').close(); start(); };
+document.addEventListener('keydown', e => {
+  if ($('dlg').open || e.target.closest('input,select,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && view !== null) { view = null; fb('', '', ''); render(); return; }
+  if (/^[1-9]$/.test(e.key) && phase === 'ask' && mode === 'learn' && view === null) { const c = sim.states[step].cands[+e.key - 1]; if (c && !(wrong[step] || []).includes(c.name)) { e.preventDefault(); pick(c.name); } return; }
+  if (e.target.closest('button,[data-p],[data-s]')) return;
+  if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); next(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'Backspace') { e.preventDefault(); undo(); }
+  else if (e.key === 'r' || e.key === 'R') reveal();
+  else if ((e.key === 'p' || e.key === 'P') && mode === 'show') play();
+});
+addEventListener('claude:export', e => { if (sim && phase === 'done') e.detail.setRows('#res', sim.rows.map(r => ({'Tiến trình': r.name, AT: r.at, BT: r.bt, 'Hoàn tất': r.ct, Turnaround: r.tat, Waiting: r.wt, Response: r.rt}))); });
 
 const boot = d => {
   let s = d && d.procs ? d : null;
-  if (!s) try { s = JSON.parse(localStorage.getItem('cayTrangThai')); } catch (e) {}
-  if (s && s.procs && s.procs.length) { procs = s.procs; alg = s.alg; quantum = s.quantum; drawProcs(); start(); } else load('rr');
+  if (!s) try { s = JSON.parse(localStorage.getItem('cayTrangThai2')); } catch (e) {}
+  if (s && s.procs && s.procs.length) { procs = s.procs; alg = s.alg; quantum = s.quantum; start(); } else { $('preset').value = 'rr'; load('rr'); }
 };
 window.claude?.hot?.snapshot?.(() => ({procs, alg, quantum}));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

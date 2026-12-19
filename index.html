@@ -334,7 +334,7 @@ function whyNot(st, n) {
   if (alg === 'RR' || alg === 'FCFS') return `${n} không đứng đầu hàng đợi. ${NAME[alg]} chỉ xét thứ tự trong hàng đợi, không xét Burst Time hay độ ưu tiên.`;
   const lbl = alg === 'SJF' ? 'Burst Time' : alg === 'SRTF' ? 'thời gian còn lại' : 'số ưu tiên';
   const pv = alg === 'PR' || alg === 'PRP' ? p.pr : p.rem, cv = alg === 'PR' || alg === 'PRP' ? c.pr : c.rem;
-  let r = pv > cv ? `${n} có ${lbl} ${pv}, lớn hơn ${cv} của ${st.chosen}.` : c.run ? `${n} bằng ${st.chosen} về ${lbl}, nhưng ${st.chosen} đang chạy nên được giữ CPU khi hòa.` : `${n} bằng ${st.chosen} về ${lbl} nhưng đến sau (quy tắc phá hòa).`;
+  let r = pv > cv ? `${n} có ${lbl} ${pv}, lớn hơn ${cv} của ${st.chosen}.` : c.run ? `${n} bằng ${st.chosen} về ${lbl}, nhưng ${st.chosen} đang chạy nên được giữ CPU khi hòa.` : p.at > c.at ? `${n} bằng ${st.chosen} về ${lbl} nhưng đến sau (t = ${p.at} so với t = ${c.at}; quy tắc phá hòa).` : `${n} bằng ${st.chosen} về ${lbl} và cùng đến tại t = ${p.at}; ${st.chosen} đứng trước trong danh sách tiến trình (quy tắc phá hòa).`;
   if (p.run) r = `${n} đang chạy nhưng bị trưng dụng: ` + r;
   return r;
 }
